@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <stdint.h>
+#include <pthread.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -64,6 +65,9 @@ typedef struct {
     drmModePropertyPtr crtc_props[128];
     drmModePropertyPtr conn_props[128];
     drm_buffer_t drm_bufs[2]; /*DUMB buffers*/
+    /* systemtick by thread related information */
+    pthread_t       thr_tick;        /**< pthread for SysTick simulation */
+    bool            terminated;      /**< flag to germinate SysTick simulation thread */
 } drm_dev_t;
 
 /**********************
@@ -102,6 +106,18 @@ static void drm_flush(lv_display_t * disp, const lv_area_t * area, uint8_t * px_
     #define DIV_ROUND_UP(n, d) (((n) + (d) - 1) / (d))
 #endif
 
+static void * drm_tick_thread(void * data)
+{
+    drm_dev_t * drm_dev = data;
+    LV_ASSERT_NULL(xd);
+
+    while(!drm_dev->terminated) {
+        usleep(1000);
+        lv_tick_inc(1);
+    }
+    return NULL;
+}
+
 /**********************
  *   GLOBAL FUNCTIONS
  **********************/
@@ -121,6 +137,10 @@ lv_display_t * lv_linux_drm_create(void)
     lv_display_set_driver_data(disp, drm_dev);
     lv_display_set_flush_wait_cb(disp, drm_flush_wait);
     lv_display_set_flush_cb(disp, drm_flush);
+
+    /* initialize Tick simulation */
+    drm_dev->terminated = false;
+    pthread_create(&drm_dev->thr_tick, NULL, drm_tick_thread, drm_dev);
 
     return disp;
 }
